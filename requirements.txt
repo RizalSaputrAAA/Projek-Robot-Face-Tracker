@@ -1,0 +1,8 @@
+# Teruji di Windows 11 + Python 3.12 64-bit (MediaPipe 0.10.21 mendukung Python 3.9-3.12).
+# opencv-contrib-python (berisi cv2) ikut terpasang otomatis sebagai dependensi mediapipe.
+# JANGAN pasang opencv-python terpisah: dua paket cv2 di satu venv bisa bentrok.
+mediapipe==0.10.21
+numpy==1.26.4
+pyserial==3.5
+# Membaca NAMA webcam agar program memakai webcam laptop, bukan kamera virtual (Iriun/OBS).
+cv2-enumerate-cameras==1.4.0

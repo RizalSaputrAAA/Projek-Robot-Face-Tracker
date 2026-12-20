@@ -1,0 +1,20 @@
+# Virtual environment Python
+.venv/
+venv/
+
+# Cache Python
+__pycache__/
+*.pyc
+
+# Model MediaPipe: diunduh otomatis oleh head_tracker.py saat pertama dijalankan
+face_landmarker.task
+*.part
+
+# Pengaturan lokal (arah servo dari tombol 'i')
+head_tracker_settings.json
+
+# File sistem / editor
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
