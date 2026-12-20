@@ -24,7 +24,7 @@ D:\robot\
 | Servo | **SG90**, pulsa 500–2400 µs | MG996R juga bisa: kode sama, tapi power supply harus lebih besar (lihat bagian 2) |
 | Python | **Python 3.12 64-bit** (MediaPipe 0.10.21 mendukung 3.9–3.12, **belum** 3.13/3.14) | Pakai 3.10/3.11/3.12 |
 | API MediaPipe | **Face Landmarker (Tasks API)**, bukan `mp.solutions.face_mesh` lama | API lama sudah ditinggalkan di versi MediaPipe terbaru |
-| Rate limit | Dihitung dalam **°/detik** lalu dikali durasi frame | Hasilnya tetap batas per frame (240°/s pada 30 fps = 8°/frame), tapi tidak berubah kalau FPS turun |
+| Rate limit | Dihitung dalam **°/detik** lalu dikali durasi frame | Hasilnya tetap batas per frame (720°/s pada 30 fps = 24°/frame), tapi tidak berubah kalau FPS turun |
 | Wajah hilang | Python mengirim heartbeat `H\n` (bukan sudut), jadi servo **menahan posisi terakhir** tanpa batas waktu | Failsafe 1 detik di ESP32 hanya aktif kalau program/laptop mati atau kabel dicabut |
 | Arah | Yaw **positif = Anda menoleh ke kanan Anda**, maka sudut servo naik (>90°) | Arah fisik servo tergantung cara pasang: pakai `YAW_INVERT` |
 
@@ -191,11 +191,11 @@ di ESP32 atau `YAW_SERVO_MIN_DEG`/`YAW_SERVO_MAX_DEG` di Python.
 | Servo **terbalik** arah | `YAW_INVERT` | `True` |
 | Terlalu **sensitif** (toleh sedikit, servo jauh) | `YAW_INPUT_MIN_DEG` / `YAW_INPUT_MAX_DEG` | perbesar, misalnya ±60 |
 | Kurang sensitif (harus toleh jauh) | `YAW_INPUT_MIN_DEG` / `YAW_INPUT_MAX_DEG` | perkecil, misalnya ±30 |
-| **Gemetar** saat kepala diam | `YAW_FILTER_MIN_CUTOFF` | turunkan: 1.0 → 0.5 → 0.3 |
+| **Gemetar** saat kepala diam | `YAW_FILTER_MIN_CUTOFF` | turunkan: 1.5 → 1.0 → 0.5 |
 | Gemetar di sekitar tengah | `YAW_DEADZONE_DEG` | naikkan: 3 → 5 |
-| **Lambat/telat** saat menoleh cepat | `YAW_FILTER_BETA` | naikkan: 0.02 → 0.05 → 0.1 |
+| **Lambat/telat** saat menoleh cepat | `YAW_FILTER_BETA` | naikkan: 0.12 → 0.2 → 0.3 |
 | Lambat walau filter sudah responsif | `YAW_RATE_LIMIT_DEG_PER_S` (Python), `MAX_SPEED_DEG_S` & `EASING` (ESP32) | naikkan |
-| Gerakan terlalu menyentak | `YAW_RATE_LIMIT_DEG_PER_S` turunkan; `EASING` turunkan (0.35 → 0.2) | |
+| Gerakan terlalu menyentak | `YAW_RATE_LIMIT_DEG_PER_S` turunkan (720 → 400); `EASING` di ESP32 turunkan (0.6 → 0.35) | |
 | Servo jarang update / patah-patah | `SEND_MIN_DELTA_DEG` | turunkan ke 0.3 |
 | Kembali ke tengah terlalu cepat saat failsafe | `FAILSAFE_SPEED_DEG_S` (ESP32) | turunkan |
 
@@ -223,7 +223,7 @@ Ulangi sekali lagi kalau perlu.
 | Port USB laptop mati sendiri / Windows bunyi "USB disconnect" | Arus servo melebihi batas port USB | Sama seperti di atas; jangan pakai MG996R atau 2 servo dari VIN |
 | ESP32 gagal boot setelah servo ke-2 dipasang | GPIO12 strapping pin | Pindah pitch ke GPIO14 |
 | Upload macet `Connecting...` | Mode bootloader tidak otomatis | Tahan tombol BOOT saat upload; tutup head_tracker.py (port dipakai) |
-| **FPS rendah** (< 15) | Laptop lemah, mode hemat daya, resolusi tinggi | Colok charger + mode *Best performance*; `CAMERA_WIDTH/HEIGHT` 640x480 (atau 480x360); tutup aplikasi berat |
+| **FPS rendah** (< 15) | Laptop lemah, mode hemat daya, ruangan gelap (webcam memperlambat shutter), backend kamera | Colok charger + mode *Best performance*; tambah cahaya dari depan; cek konsol harus tertulis `MSMF` (di laptop ini MSMF 30 FPS, DirectShow hanya 15–20 FPS); tutup aplikasi berat |
 | Kamera tidak terbuka / layar hitam | Dipakai Zoom/Teams/Camera, atau privasi Windows | Tutup aplikasi lain; *Settings → Privacy → Camera* izinkan desktop apps |
 | Layar hitam "Please start Iriun Webcam" / yang terbuka OBS Virtual Camera | Program membuka kamera virtual | Program memilih kamera lewat `CAMERA_NAME` (default `"HD User Facing"`). Daftar nama kamera dicetak saat program mulai; salin nama webcam laptop ke `CAMERA_NAME` |
 | Servo ikut bergerak saat badan bergeser | Kalibrasi dilakukan sambil menoleh / wajah terlalu dekat ke pinggir frame | Tekan `c` sambil menghadap lurus; duduk di tengah, jarak 40–80 cm |

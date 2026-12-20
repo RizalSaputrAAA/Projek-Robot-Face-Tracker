@@ -28,6 +28,10 @@ import sys
 import time
 import urllib.request
 
+# Harus di-set SEBELUM import cv2: tanpa ini backend MSMF di Windows bisa butuh 10-30 detik
+# untuk membuka webcam.
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
+
 import cv2
 import numpy as np
 import serial
@@ -59,6 +63,7 @@ VIRTUAL_CAMERA_KEYWORDS = ("iriun", "obs", "virtual", "droidcam", "epoccam", "ma
 CAMERA_INDEX = None             # isi angka (mis. 1) hanya untuk memaksa index tertentu; None = pakai nama
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
+CAMERA_FPS = 30                 # FPS lebih tinggi = jeda lebih kecil dan gerakan lebih halus
 MIRROR_DISPLAY = True           # Tampilan seperti cermin (hanya tampilan, perhitungan tidak terpengaruh)
 
 # ---- MediaPipe ----
@@ -84,9 +89,11 @@ YAW_INPUT_MAX_DEG = 45.0        # Yaw +45° -> SERVO_MAX
 YAW_SERVO_MIN_DEG = 0.0
 YAW_SERVO_CENTER_DEG = 90.0
 YAW_SERVO_MAX_DEG = 180.0
-YAW_RATE_LIMIT_DEG_PER_S = 240.0   # Batas kecepatan perubahan sudut servo (lihat catatan di RateLimiter)
-YAW_FILTER_MIN_CUTOFF = 1.0     # One Euro: makin kecil = makin halus saat diam (tapi lebih lambat)
-YAW_FILTER_BETA = 0.02          # One Euro: makin besar = makin responsif saat bergerak cepat
+# Setelan responsif: servo mencapai 90% posisi ±20 ms setelah kepala berhenti (sebelumnya ±150 ms),
+# gemetar saat diam praktis sama. Kalau servo mulai gemetar, turunkan MIN_CUTOFF ke 1.0 dulu.
+YAW_RATE_LIMIT_DEG_PER_S = 720.0   # Batas kecepatan perubahan sudut servo (SG90 maks ±600°/s)
+YAW_FILTER_MIN_CUTOFF = 1.5     # One Euro: makin kecil = makin halus saat diam (tapi lebih lambat)
+YAW_FILTER_BETA = 0.12          # One Euro: makin besar = makin responsif saat bergerak cepat
 YAW_FILTER_D_CUTOFF = 1.0
 
 # ---- Sumbu PITCH (atas-bawah) -> servo 2 (BELUM AKTIF) ----
@@ -98,9 +105,9 @@ PITCH_INPUT_MAX_DEG = 30.0
 PITCH_SERVO_MIN_DEG = 30.0
 PITCH_SERVO_CENTER_DEG = 90.0
 PITCH_SERVO_MAX_DEG = 150.0
-PITCH_RATE_LIMIT_DEG_PER_S = 240.0
-PITCH_FILTER_MIN_CUTOFF = 1.0
-PITCH_FILTER_BETA = 0.02
+PITCH_RATE_LIMIT_DEG_PER_S = 720.0
+PITCH_FILTER_MIN_CUTOFF = 1.5
+PITCH_FILTER_BETA = 0.12
 PITCH_FILTER_D_CUTOFF = 1.0
 
 
@@ -438,47 +445,74 @@ def load_model_bytes():
         return f.read()
 
 
-def select_camera_index(name, index):
-    """Tentukan index kamera DirectShow. Prioritas: index paksa -> nama -> kamera non-virtual pertama."""
-    if index is not None:
-        return index, f"index {index} (dipaksa)"
-    try:
-        from cv2_enumerate_cameras import enumerate_cameras
-        cams = list(enumerate_cameras(cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY))
-    except Exception as e:
-        print(f"[KAMERA] Tidak bisa membaca daftar nama kamera ({e}); memakai index 0.")
-        return 0, "index 0"
-    print("[KAMERA] Kamera terdeteksi:")
-    for c in cams:
-        print(f"         index {c.index}: {c.name}")
+def camera_backends():
+    # Windows: MSMF dulu karena di banyak webcam laptop MSMF memberi 30 FPS, sedangkan DirectShow
+    # hanya ±15-20 FPS (diukur di laptop ini: MSMF 30 FPS, DSHOW 15-20 FPS). DSHOW jadi cadangan.
+    if sys.platform.startswith("win"):
+        return [(cv2.CAP_MSMF, "MSMF"), (cv2.CAP_DSHOW, "DirectShow")]
+    return [(cv2.CAP_ANY, "default")]
+
+
+def pick_camera(cams, name):
+    """Dari daftar kamera satu backend, pilih berdasarkan nama, lalu kamera non-virtual pertama."""
     if name:
         for c in cams:
             if name.lower() in c.name.lower():
-                return c.index, c.name
-        print(f"[KAMERA] Kamera bernama '{name}' tidak ditemukan, mencari kamera non-virtual...")
+                return c
     for c in cams:
         if not any(k in c.name.lower() for k in VIRTUAL_CAMERA_KEYWORDS):
-            return c.index, c.name
-    return None, "tidak ada kamera fisik"
+            return c
+    return None
 
 
-def open_camera(index):
-    # Di Windows, backend DirectShow biasanya membuka webcam jauh lebih cepat daripada MSMF.
-    # Index dari select_camera_index() mengikuti urutan DirectShow, jadi backend lain tidak dicoba
-    # (urutan backend lain bisa beda dan malah membuka kamera virtual).
-    backend = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
+def open_camera(index, backend):
     cap = cv2.VideoCapture(index, backend)
     if cap.isOpened():
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
-        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        for _ in range(5):              # beberapa webcam butuh beberapa frame untuk "bangun"
+        cap.set(cv2.CAP_PROP_FPS, CAMERA_FPS)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ambil frame terbaru, bukan frame lama di antrean
+        for _ in range(10):             # beberapa webcam butuh beberapa frame untuk "bangun"
             ok, frame = cap.read()
             if ok and frame is not None:
                 return cap
             time.sleep(0.05)
     cap.release()
     return None
+
+
+def open_best_camera(name, forced_index):
+    """Buka webcam: coba tiap backend, pilih kamera berdasarkan nama (lewati kamera virtual).
+    Return (cap, label) atau (None, pesan)."""
+    try:
+        from cv2_enumerate_cameras import enumerate_cameras
+    except Exception as e:
+        enumerate_cameras = None
+        print(f"[KAMERA] Tidak bisa membaca nama kamera ({e}); memakai index.")
+    listed = False
+    for backend, bname in camera_backends():
+        if forced_index is not None or enumerate_cameras is None:
+            idx = 0 if forced_index is None else forced_index
+            label = f"index {idx}"
+        else:
+            try:
+                cams = list(enumerate_cameras(backend))
+            except Exception:
+                cams = []
+            if cams and not listed:
+                print("[KAMERA] Kamera terdeteksi:")
+                for c in cams:
+                    print(f"         index {c.index}: {c.name}")
+                listed = True
+            chosen = pick_camera(cams, name)
+            if chosen is None:
+                continue
+            idx, label = chosen.index, chosen.name
+        cap = open_camera(idx, backend)
+        if cap is not None:
+            return cap, f"{label} (index {idx}, {bname})"
+        print(f"[KAMERA] Gagal membuka {label} lewat {bname}, mencoba backend lain...")
+    return None, "tidak ada webcam yang bisa dibuka"
 
 
 def build_message(axes):
@@ -769,16 +803,12 @@ def main():
     axes = [yaw_axis] + ([pitch_axis] if ENABLE_PITCH else [])
 
     # ---- Kamera ----
-    cam_index, cam_label = select_camera_index(args.camera_name, args.camera)
-    if cam_index is None:
-        print("[KAMERA] Tidak ada webcam fisik yang ditemukan.")
-        return 1
-    print(f"[KAMERA] Memakai: {cam_label} (index {cam_index})")
-    cap = open_camera(cam_index)
+    cap, cam_label = open_best_camera(args.camera_name, args.camera)
     if cap is None:
-        print(f"[KAMERA] Gagal membuka '{cam_label}'. Tutup aplikasi lain yang memakai kamera "
+        print(f"[KAMERA] {cam_label}. Tutup aplikasi lain yang memakai kamera "
               f"(Zoom/Teams/Camera), dan cek Settings > Privacy > Camera.")
         return 1
+    print(f"[KAMERA] Memakai: {cam_label}")
     ok, frame = cap.read()
     h, w = frame.shape[:2]
     print(f"[KAMERA] Resolusi {w}x{h}")

@@ -40,8 +40,11 @@
 // ---- Gerakan halus ----
 #define CENTER_DEG           90.0f
 #define UPDATE_INTERVAL_MS   10      // servo diperbarui tiap 10 ms (100 Hz)
-#define MAX_SPEED_DEG_S      300.0f  // kecepatan maksimum normal (°/detik)
-#define EASING               0.35f   // 0..1, porsi jarak ke target yang ditempuh per update (makin kecil makin halus)
+#define MAX_SPEED_DEG_S      720.0f  // kecepatan maksimum normal (°/detik); SG90 sendiri maks ±600°/s
+#define EASING               0.6f    // 0..1, porsi jarak ke target yang ditempuh per update (makin kecil makin halus)
+                                     // Python sudah memfilter, jadi easing di sini cukup kecil pengaruhnya.
+                                     // Kalau ESP32 restart (brownout) saat servo bergerak cepat, turunkan
+                                     // MAX_SPEED_DEG_S ke 400 agar lonjakan arus lebih kecil.
 
 // ---- Failsafe ----
 #define FAILSAFE_TIMEOUT_MS  1000    // tidak ada data selama 1 detik -> kembali ke tengah
