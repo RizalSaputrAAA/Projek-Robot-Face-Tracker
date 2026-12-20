@@ -70,41 +70,64 @@ python -c "import mediapipe, cv2, serial; print(mediapipe.__version__, cv2.__ver
 
 ## 2. Wiring
 
-```
-                 +---------------------+
-   Adaptor 5V    |                     |
-   (>= 2A)  +5V -+------------------+  |
-            GND -+--------+         |  |
-                 |        |         |  |
-                 |   [C 470–1000µF] |  |    (kapasitor elektrolit, kaki + ke 5V)
-                 |        |         |  |
-                 |        |     SERVO (SG90/MG996R)
-                 |        +---- coklat/hitam  = GND
-                 |              merah         = +5V  <---+
-                 |              oranye/kuning = SIGNAL --+--[220Ω opsional]-- GPIO13 ESP32
-                 |
-                 +------------- GND ESP32   (GND HARUS DISATUKAN)
+Servo diberi daya dari **pin VIN ESP32**. VIN tersambung ke 5V dari kabel USB laptop, jadi tidak perlu
+adaptor terpisah.
 
-   ESP32 DevKit V1 <---- kabel USB (data) ----> Laptop  (ESP32 diberi daya dari USB)
 ```
+   Laptop ===== kabel USB (data + daya 5V) ===== ESP32 DevKit V1
+
+                         ESP32 DevKit V1                     SERVO SG90
+                       +-----------------+
+                       |             VIN |-----+------------ merah         (+5V)
+                       |                 |     |
+                       |                 |  [C 470–1000µF]   (kapasitor elektrolit, kaki + ke VIN)
+                       |                 |     |
+                       |             GND |-----+------------ coklat/hitam  (GND)
+                       |                 |
+                       |       D13 (G13) |--[220Ω opsional]- oranye/kuning (SIGNAL)
+                       +-----------------+
+```
+
+| Kabel servo | Pin ESP32 |
+|---|---|
+| Merah (+) | **VIN** |
+| Coklat / hitam (−) | **GND** (pin GND di sebelah VIN) |
+| Oranye / kuning (sinyal) | **D13** (GPIO13) |
 
 Aturan penting:
 
-1. **Servo +5V dari adaptor terpisah**, *jangan* dari pin 3V3 dan sebaiknya jangan dari pin VIN/5V ESP32.
-   Arus servo saat start/menahan beban bisa membuat tegangan USB turun lalu ESP32 restart (brownout).
-2. **GND adaptor, GND servo, dan GND ESP32 disatukan.** Tanpa ground bersama, sinyal PWM tidak punya
-   acuan dan servo bergerak acak atau diam saja.
-3. Sinyal servo ke **GPIO13**. Level 3.3V dari ESP32 cukup untuk SG90 dan MG996R.
-   Resistor 220–330 Ω seri itu opsional, tapi melindungi pin kalau ada lonjakan.
-4. Kapasitor **470–1000 µF / 10–16V** dipasang sedekat mungkin dengan konektor servo, antara +5V dan GND.
-   Kapasitor ini meredam lonjakan arus yang membuat servo gemetar dan ESP32 restart.
-5. Kapasitas adaptor:
-   - SG90: 5V **≥ 1A** (1 servo), 2A untuk 2 servo.
-   - MG996R: 5V **≥ 3A** per servo (arus stall bisa ~2.5A). Bisa 6V kalau adaptornya stabil.
-6. **Jangan** sambungkan +5V adaptor ke pin 5V/VIN ESP32 selama USB juga tersambung, karena dua sumber
-   akan saling adu.
+1. **Jangan** sambungkan kabel merah servo ke pin **3V3**. Tegangannya terlalu rendah untuk servo, dan
+   arus servo bisa merusak regulator 3.3V ESP32.
+2. VIN hanya mengeluarkan 5V kalau ESP32 dicolok ke USB. Daya servo ikut dari port USB laptop, yang
+   biasanya hanya kuat **±500 mA**.
+3. Cara ini **cukup untuk 1 servo SG90 tanpa beban berat**. SG90 menarik ±100–250 mA saat bergerak,
+   tapi lonjakan saat mulai bergerak bisa mencapai ±650 mA.
+4. **Pasang kapasitor 470–1000 µF / 10–16V** antara VIN dan GND, sedekat mungkin dengan konektor servo.
+   Dengan daya dari USB, kapasitor ini paling penting: kapasitor menyuplai lonjakan arus sesaat, jadi
+   tegangan ESP32 tidak drop. Kaki panjang (+) ke VIN, kaki berstrip (−) ke GND.
+5. Sinyal servo ke **D13**. Level 3.3V dari ESP32 cukup untuk SG90. Resistor 220–330 Ω seri itu
+   opsional, tapi melindungi pin kalau ada lonjakan.
+6. Pakai kabel USB yang pendek dan bagus, dan colok langsung ke port laptop (bukan lewat hub).
+   Kabel tipis/panjang membuat tegangan VIN turun.
 
-Servo ke-2 (pitch, nanti): sinyal ke GPIO12, +5V dan GND ke adaptor yang sama.
+⚠ **Batas cara VIN:**
+- **MG996R jangan diberi daya dari VIN.** Arus stall-nya bisa ±2.5A, jauh di atas kemampuan port USB.
+  ESP32 akan restart terus atau port USB laptop dimatikan sementara oleh sistem.
+- **Servo ke-2 (pitch) juga jangan dari VIN.** Dua servo terlalu berat untuk port USB.
+  Saat menambah servo ke-2, pakai adaptor 5V ≥ 2A terpisah (lihat "Kalau nanti pakai adaptor" di bawah).
+- Kalau ESP32 restart saat servo bergerak (Serial Monitor: `Brownout detector was triggered`),
+  artinya daya dari USB tidak cukup. Tambah kapasitor atau pindah ke adaptor.
+
+### Kalau nanti pakai adaptor 5V terpisah
+
+Wajib kalau memakai MG996R atau 2 servo:
+- Merah servo ke **+5V adaptor**, coklat servo ke **GND adaptor**.
+- **GND adaptor wajib disambung ke GND ESP32.** Tanpa ground bersama, sinyal PWM tidak punya acuan.
+- Lepas kabel servo dari VIN. **Jangan** sambungkan +5V adaptor ke VIN selama USB juga tersambung,
+  karena dua sumber akan saling adu.
+- Kapasitas adaptor: SG90 ≥ 1A (2A untuk 2 servo), MG996R ≥ 3A per servo.
+
+Servo ke-2 (pitch, nanti): sinyal ke GPIO12, +5V dan GND ke adaptor.
 ⚠ **GPIO12 adalah strapping pin** (menentukan tegangan flash saat boot). Kalau pin ini tertarik HIGH
 saat ESP32 menyala, ESP32 bisa gagal boot. Servo biasanya tidak menarik HIGH, tapi kalau ESP32 gagal
 boot / gagal upload saat servo ke-2 terpasang, pindahkan ke **GPIO14** (ubah `PITCH_PIN 14`).
@@ -121,7 +144,7 @@ boot / gagal upload saat servo ke-2 terpasang, pindahkan ke **GPIO14** (ubah `PI
    Uji manual: ketik `Y:45` → Enter, lalu `Y:135` → Enter. Setelah 1 detik tanpa data, akan muncul
    `FAILSAFE: tidak ada data, kembali ke tengah`. Itu normal.
 5. **Tutup Serial Monitor.** Port COM hanya bisa dipakai satu program sekaligus.
-6. Cabut USB, pasang wiring servo sesuai bagian 2, colok adaptor 5V, colok lagi USB.
+6. Cabut USB, pasang wiring servo sesuai bagian 2 (merah ke VIN, coklat ke GND, oranye ke D13), lalu colok lagi USB.
    Servo langsung ke posisi 90°. **Pasang tanduk servo (horn) sekarang**, dalam posisi lurus ke depan.
 7. Di `head_tracker.py`, ubah `SERIAL_PORT = "COM3"` sesuai port Anda (atau jalankan dengan `--port auto`). Webcam dipilih berdasarkan nama lewat `CAMERA_NAME`.
 8. Jalankan:
@@ -194,9 +217,10 @@ Ulangi sekali lagi kalau perlu.
 |---|---|---|
 | `Gagal membuka COM3` / `PermissionError` | Port salah, atau dipakai Serial Monitor/program lain | Cek Device Manager; tutup Serial Monitor Arduino; coba `--port auto` |
 | Port COM tidak muncul | Driver belum terpasang / kabel USB hanya untuk charge | Install driver CP210x/CH340; ganti kabel USB yang mendukung data |
-| Status serial "TERSAMBUNG" tapi servo diam | GND tidak disatukan, adaptor 5V mati, pin sinyal salah | Cek wiring bagian 2; uji manual lewat Serial Monitor (`Y:45`) |
-| Servo **gemetar** terus | Daya kurang / tanpa kapasitor; filter terlalu responsif; pulsa di luar batas fisik | Adaptor lebih besar + kapasitor 1000µF; turunkan `MIN_CUTOFF`; kalibrasi `MIN_US/MAX_US` |
-| **ESP32 restart** saat servo bergerak (Serial: `Brownout detector was triggered`) | Servo diberi daya dari ESP32/USB | Servo wajib pakai adaptor terpisah + GND bersama + kapasitor |
+| Status serial "TERSAMBUNG" tapi servo diam | Kabel merah tidak di VIN, kabel coklat tidak di GND, atau sinyal tidak di D13 | Cek wiring bagian 2; uji manual lewat Serial Monitor (`Y:45`); tes servo dengan `esp32_servo_test.ino` |
+| Servo **gemetar** terus | Daya USB kurang / tanpa kapasitor; filter terlalu responsif; pulsa di luar batas fisik | Pasang kapasitor 1000µF di VIN–GND; kabel USB pendek langsung ke laptop; turunkan `MIN_CUTOFF`; kalibrasi `MIN_US/MAX_US` |
+| **ESP32 restart** saat servo bergerak (Serial: `Brownout detector was triggered`) | Lonjakan arus servo membuat tegangan VIN/USB drop | Pasang kapasitor 470–1000µF di VIN–GND; kabel USB pendek; turunkan `MAX_SPEED_DEG_S` di ESP32 (gerak lebih pelan = lonjakan lebih kecil); kalau masih, pakai adaptor 5V terpisah |
+| Port USB laptop mati sendiri / Windows bunyi "USB disconnect" | Arus servo melebihi batas port USB | Sama seperti di atas; jangan pakai MG996R atau 2 servo dari VIN |
 | ESP32 gagal boot setelah servo ke-2 dipasang | GPIO12 strapping pin | Pindah pitch ke GPIO14 |
 | Upload macet `Connecting...` | Mode bootloader tidak otomatis | Tahan tombol BOOT saat upload; tutup head_tracker.py (port dipakai) |
 | **FPS rendah** (< 15) | Laptop lemah, mode hemat daya, resolusi tinggi | Colok charger + mode *Best performance*; `CAMERA_WIDTH/HEIGHT` 640x480 (atau 480x360); tutup aplikasi berat |

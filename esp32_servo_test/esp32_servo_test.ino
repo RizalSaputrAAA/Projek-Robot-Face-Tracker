@@ -16,8 +16,9 @@
 
   Wiring:
     Oranye/kuning (sinyal) -> GPIO13 (D13)
-    Merah (+)              -> +5V adaptor (tes singkat SG90 boleh dari pin VIN ESP32)
-    Coklat/hitam (-)       -> GND adaptor DAN GND ESP32 (wajib disatukan)
+    Merah (+)              -> VIN ESP32 (5V dari USB; cukup untuk 1 SG90, jangan untuk MG996R)
+    Coklat/hitam (-)       -> GND ESP32
+    Disarankan: kapasitor 470-1000 uF antara VIN dan GND agar ESP32 tidak restart saat servo bergerak.
 
   Library: ESP32Servo (Kevin Harrington) versi 3.x.
 */
